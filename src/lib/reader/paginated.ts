@@ -4,8 +4,8 @@
  * Exactly one spine section (`aoz-<idref>` wrapper) is rendered at a time into a
  * multi-column container, so each chapter starts on a fresh page:
  *   - vertical-rl (tategaki): `column-width = viewport height`, `width: 100%`,
- *     `height: auto`, paged via `scrollTop` (stride = viewport height + gap).
- *   - horizontal-tb: `column-width = viewport width`, fixed `height`, paged via
+ *     fixed `height`, paged via `scrollTop` (stride = viewport height + gap).
+ *   - horizontal-tb: `column-width = viewport width`, fixed size, paged via
  *     `scrollLeft` (stride = width + gap); trailing partial page pulled in with
  *     `translateX`.
  *
@@ -184,8 +184,11 @@ export class PaginatedController {
     const cs = getComputedStyle(this.scrollEl);
     const padX = parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight);
     const padY = parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom);
-    this.contentW = Math.max(0, this.scrollEl.clientWidth - padX);
-    this.contentH = Math.max(0, this.scrollEl.clientHeight - padY);
+    // clientWidth/Height round, and a fractional viewport (display scaling, the
+    // progress bar) then drifts the stride off the real columns a little per page.
+    const box = this.scrollEl.getBoundingClientRect();
+    this.contentW = Math.max(0, Math.floor(box.width - padX));
+    this.contentH = Math.max(0, Math.floor(box.height - padY));
 
     const el = this.contentEl;
     el.style.columnGap = `${this.gap}px`;
@@ -208,18 +211,20 @@ export class PaginatedController {
     el.style.display = "";
     el.style.alignItems = "";
     el.style.justifyContent = "";
+    // The inline size is pinned to the whole-pixel viewport: left auto, the
+    // columns stretch to fill the fractional box and no longer match the stride.
     if (this.vertical) {
       // The trick that makes vertical-rl multicol page correctly.
       el.style.columnWidth = `${this.contentH}px`;
       el.style.width = "100%";
-      el.style.height = "auto";
+      el.style.height = `${this.contentH}px`;
     } else {
       // N columns to a viewport-wide page: N*colW + (N-1)*gap = contentW. The
       // stride stays viewport+gap, so the next page starts exactly one screen over.
       const cols = this._effectiveColumns();
       const colW = cols > 1 ? (this.contentW - (cols - 1) * this.gap) / cols : this.contentW;
       el.style.columnWidth = `${colW}px`;
-      el.style.width = "auto";
+      el.style.width = `${this.contentW}px`;
       el.style.height = `${this.contentH}px`;
     }
   }
